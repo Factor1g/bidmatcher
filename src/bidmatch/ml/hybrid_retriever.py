@@ -8,14 +8,14 @@ from .rrf import reciprocal_rank_fusion
 
 from ..config.setting import EMBEDDING_MODEL_NAME, CROSS_ENCODER_MODEL
 """
-    Kétlépéses hibrid retrieval:
-      1. BM25 + Bi-Encoder párhuzamosan → top-N jelöltek
-      2. RRF fusion → összesített ranglista
-      3. (opcionális) Cross-Encoder re-ranking → top-K végeredmény
+    Two stage hybrid retriever for product matching:
+      1. BM25 + Bi-Encoder parallel → top-N candidates
+      2. RRF fusion → fused ranking list
+      3. (optional) Cross-Encoder re-ranking → top-K final results
  
-    Használat:
+    Usage:
         retriever = HybridRetriever()
-        retriever.build_index(df)            # egyszer, korpusz betöltésekor
+        retriever.build_index(df)            # once, when loading the corpus
         results = retriever.search("DN50 gömbcsap MOFÉM")
 """
 class HybridRetriever:
@@ -58,12 +58,12 @@ class HybridRetriever:
                     unit_col: str= "unit"
                     ) -> 'HybridRetriever':
         """
-            Felépíti a BM25 és bi-encoder indexet a korpuszból. 
+            Builds the BM25 and bi-encoder index from the corpus.
             Args:
-                df         : korpusz DataFrame
-                embeddings : előre generált embeddings (ha None, generálja)
-                desc_col   : leírás oszlop neve
-                unit_col   : mértékegység oszlop neve
+                df         : corpus DataFrame
+                embeddings : pre-generated embeddings (if None, they will be generated)
+                desc_col   : description column name
+                unit_col   : unit column name
         """
         self.df = df.reset_index(drop=True)
 
@@ -71,16 +71,16 @@ class HybridRetriever:
                             " | " + df[unit_col].astype(str).str.strip()
                             ).tolist()
         
-        print("[BM25] Tokenizálás és index építés...")
+        print("[BM25] tokenizing and building index...")
         tokenized = [tokenize(t) for t in self.corpus_texts]
         self.bm25 = BM25(k1=self.bm25_k1, b=self.bm25_b).fit(tokenized)
-        print(f"[BM25] Index kész: {len(tokenized)} dokumentum")
+        print(f"[BM25] Index done: {len(tokenized)} documents")
 
         if embeddings is not None:
             self.corpus_embeddings = embeddings
-            print(f"[Bi-Encoder] Előre generált embeddings betöltve: {embeddings.shape}")
+            print(f"[Bi-Encoder] Pre-generated embeddings loaded: {embeddings.shape}")
         else:
-            print("[Bi-Encoder] Embeddings generálása...")
+            print("[Bi-Encoder] Generating embeddings...")
             from sentence_transformers import SentenceTransformer
             self.bi_encoder = SentenceTransformer(self.bi_encoder_model_name)
             self.corpus_embeddings = self.bi_encoder.encode(
@@ -90,7 +90,7 @@ class HybridRetriever:
                 normalize_embeddings = True,
                 batch_size = 32
             )     
-            print(f"[Bi-Encoder] Embeddings kész: {self.corpus_embeddings.shape}")
+            print(f"[Bi-Encoder] Embeddings done: {self.corpus_embeddings.shape}")
         return self
 
     def _get_bi_encoder(self):
@@ -107,18 +107,18 @@ class HybridRetriever:
 
     def search(self, query: str, unit: str = "", top_k: int= None, use_cross_encoder: bool = True) -> pd.DataFrame:
         """
-            Hibrid keresés: BM25 + Bi-Encoder → RRF → (Cross-Encoder).
+            Hybrid search: BM25 + Bi-Encoder → RRF → (Cross-Encoder).
     
             Args:
-                query           : keresési szöveg
-                unit            : mértékegység (opcionális, javítja a pontosságot)
-                top_k           : végső találatok száma (None = self.top_k)
-                use_cross_encoder: Cross-Encoder re-ranking bekapcsolása
+                query           : search text
+                unit            : unit of measurement (optional, improves accuracy)
+                top_k           : number of final results (None = self.top_k)
+                use_cross_encoder: Cross-Encoder re-ranking 
     
             Returns:
-                DataFrame a top találatokkal, vagy None ha UNCERTAIN
+                DataFrame a top with top results.
         """
-        assert self.df is not None, "Index nincs felépítve. Hívja meg előbb build_index()-et."
+        assert self.df is not None, "Index is not built. Call build_index() first."
 
         top_k = top_k or self.top_k
         query_text = f"{query.strip()} | {unit.strip()}" if unit.strip() else query.strip()
@@ -162,7 +162,11 @@ class HybridRetriever:
             ).tolist()
 
             ce_scores = ce.predict([(query_text, ct) for ct in candidate_texts])
-            
+            # Ha a modell 2D-t ad vissza (pl. NLI: [not_relevant, relevant]),
+            # csak a pozitív osztály score-ját vesszük
+            if ce_scores.ndim == 2:
+                ce_scores = ce_scores[:, 1]
+
             candidates["cross_encoder_score"] = ce_scores
             result = candidates.sort_values("cross_encoder_score", ascending=False)
 

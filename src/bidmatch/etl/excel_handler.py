@@ -49,7 +49,7 @@ def parse_excel(file_path: str, project_id: str, require_cost: bool) -> pd.DataF
             if df.empty:
                 continue
 
-            # ── 4. resolve_description MUNKALAPОНKÉNT ────────────────────────
+            # ── 4. resolve_description per sheet ────────────────────────
             # Kritikus: teljes, szűretlen sorokon fut, hogy a kontextus
             # (last_full_desc) ne szakadjon meg ár/unit nélküli soroknál.
             df = resolve_description(df)
@@ -64,14 +64,14 @@ def parse_excel(file_path: str, project_id: str, require_cost: bool) -> pd.DataF
             traceback.print_exc()
 
     if not all_dfs:
-        print("Nem található feldolgozható munkalap.")
+        print("Found no valid sheets to parse.")
         return pd.DataFrame()
 
     try:
         concat_df = pd.concat(all_dfs, ignore_index=True)
         
     except Exception as e:
-        print(f"Hiba az összefűzésnél: {e}")
+        print(f"Error during concatenation: {e}")
         result_df = pd.DataFrame()
 
     result_df = _filter_for_corpus(concat_df, require_cost=require_cost)
@@ -83,13 +83,13 @@ def parse_excel(file_path: str, project_id: str, require_cost: bool) -> pd.DataF
 
 def _filter_for_corpus(df: pd.DataFrame, require_cost: bool) -> pd.DataFrame:
     """
-        Korpusz építéshez szükséges szűrés — CSAK a resolve_description után hívandó.
+        Filter the DataFrame to keep only rows suitable for the corpus.
  
-        Kiszűri azokat a sorokat amelyeknek:
-      - nincs item_description
-      - nincs quantity
-      - nincs unit (vagy üres)
-      - nincs se material_cost se labor_cost
+        Filters for rows that have:
+      - no item_description
+      - no quantity
+      - no unit (or empty)
+      - no material_cost and no labor_cost
     """
     if "quantity" in df.columns:
         df = df[df["quantity"].notna()]

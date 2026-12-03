@@ -14,4 +14,5 @@ MODEL_DIR_REG = MODEL_DIR / "regression"
 #  ML 
 EMBEDDING_MODEL_NAME = "BAAI/bge-m3"
 CROSS_ENCODER_MODEL  = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
+#CROSS_ENCODER_MODEL  = "amberoad/bert-multilingual-passage-reranking-msmarco"
 TOP_K = 5

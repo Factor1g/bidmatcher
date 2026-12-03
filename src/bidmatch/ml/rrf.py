@@ -7,21 +7,21 @@ def reciprocal_rank_fusion(
         k: int = 60
 ) -> list[tuple[int, float]]:
     """
-    Két vagy több ranglista összefésülése RRF algoritmussal.
+    Fusion of multiple ranking lists using Reciprocal Rank Fusion (RRF).
  
     RRF score = Σ weight_i / (k + rank_i)
  
-    k=60 az irodalomban bevált alapértelmezett (Cormack et al. 2009).
-    Magasabb k → egyenletesebb súlyozás; alacsonyabb k → top helyezések jobban számítanak.
+    k=60 best according to academic research (Cormack et al. 2009).
+    Higher k → more even weighting; lower k → top rankings count more.
  
     Args:
-        rankings : lista ranglistákból, ahol minden ranglista corpus indexeket tartalmaz
-                   relevancia sorrendben (legjobb az első)
-        weights  : opcionális súlyok (alapértelmezett: egyenlő súly)
-        k        : RRF konstans
+        rankings : list of ranking lists, where each ranking list contains corpus indices
+                   in order of relevance (best first)
+        weights  : optional weights (default: equal weights)
+        k        : RRF constant
  
     Returns:
-        Lista (corpus_index, rrf_score) párokból, csökkenő sorrendben
+        List of (corpus_index, rrf_score) pairs, sorted in descending order
     """
     if weights is None:
         weights = [1.0] * len(rankings)

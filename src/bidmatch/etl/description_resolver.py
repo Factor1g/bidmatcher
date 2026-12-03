@@ -77,13 +77,12 @@ def is_junk_row(text: str, quantity: None) -> bool:
 
 def clean_multiline_description(text: str) -> str:
     """
-    Newline-os leírások kezelése — a \n utáni rész méretsorként viselkedik.
-
-    Példa:
+    Handles multiline descriptions by joining lines and removing extra whitespace.
+    Example:
       "Viega ötrétegű műanyag csővezeték\n25x2,8 mm"
       → "Viega ötrétegű műanyag csővezeték 25x2,8 mm"
 
-    A description_resolver ELŐTT kell futtatni.
+    Runs before descrption_resolver.    
     """
     if not isinstance(text, str):
         return text

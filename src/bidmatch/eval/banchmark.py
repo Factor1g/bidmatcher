@@ -3,16 +3,11 @@ Benchmark pipeline
 ==================
 Lépések:
  
-  1. Teszthalmaz generálása (egyszer):
+  1. Generate testset:
      python -m bidmatch.ml.benchmark create --output data/testset.csv --samples 200
  
-  2. Kézi annotálás:
-     Nyisd meg a data/testset.csv-t Excelben.
-     Töltsd ki a 'correct_match' oszlopot minden sorhoz:
-       1     = a pre_suggested helyes egyezés
-       0     = rossz
-       0.5   = részleges (opcionális)
-       üres  = kihagyandó sor
+  2. Hand annotate the testset:
+     correct_match column: hand picked best match
  
   3. Benchmark futtatása:
      python -m bidmatch.ml.benchmark run --testset data/testset.csv --top-k 5
@@ -20,6 +15,7 @@ Lépések:
 
  
 import argparse
+import math
 from pathlib import Path
 from collections import defaultdict
  
@@ -93,77 +89,82 @@ class HybridFullRetriever:
         return result if result is not None else pd.DataFrame()
 
 
-def create_testset(corpus_path: Path = TRAINING_DATA_PATH, embeddings_path: Path = EMBEDDINGS_PATH, output_path: Path = Path("data/testset.csv"), samples: int = 200) -> pd.DataFrame:
-    """
-    Generate a test set for manual annotation.
+# def create_testset(corpus_path: Path = TRAINING_DATA_PATH, embeddings_path: Path = EMBEDDINGS_PATH, output_path: Path = Path("data/testset.csv"), samples: int = 200) -> pd.DataFrame:
+#     """
+#     Generate a test set for manual annotation.
  
-    What it does:
-      - Takes n_samples random rows from the corpus → these will be the queries
-      - For each query, finds the best match according to the bi-encoder (pre_suggested)
-      - Leaves the correct_match column empty → this needs to be filled manually
+#     What it does:
+#       - Takes n_samples random rows from the corpus → these will be the queries
+#       - For each query, finds the best match according to the bi-encoder (pre_suggested)
+#       - Leaves the correct_match column empty → this needs to be filled manually
   
-    Output CSV:
-      query_description  : queried item description
-      query_unit         : queried item unit
-      correct_match      : ← cell for annotation (1 / 0 / 0.5 / empty)
-      pre_suggested      : bi-encoder best match
-      suggested_unit     : suggested unit for the pre_suggested match
-      source_file        : source file of the query (if available)
-    """
-    print(f"Loading corpus from {corpus_path}...")
-    df = pd.read_parquet(corpus_path)
-    print(f"Loading embeddings from {embeddings_path}...")
-    embeddings = np.load(embeddings_path)
+#     Output CSV:
+#       query_description  : queried item description
+#       query_unit         : queried item unit
+#       correct_match      : ← cell for annotation (1 / 0 / 0.5 / empty)
+#       pre_suggested      : bi-encoder best match
+#       suggested_unit     : suggested unit for the pre_suggested match
+#       source_file        : source file of the query (if available)
+#     """
+#     print(f"Loading corpus from {corpus_path}...")
+#     df = pd.read_parquet(corpus_path)
+#     print(f"Loading embeddings from {embeddings_path}...")
+#     embeddings = np.load(embeddings_path)
 
-    sample = df.sample(n=min(samples, len(df)), random_state=42).copy()
+#     sample = df.sample(n=min(samples, len(df)), random_state=42).copy()
 
-    suggestions, suggested_units = [], []
+#     suggestions, suggested_units = [], []
     
-    for _, row in sample.iterrows():
-        query_text = f"{row['item_description'].strip()} | {row['unit'].strip()}"
-        q_emb = SentenceTransformer(EMBEDDING_MODEL_NAME).encode([query_text], convert_to_numpy=True, normalize_embeddings=True)
-        sims = cosine_similarity(q_emb,embeddings)[0]
+#     for _, row in sample.iterrows():
+#         query_text = f"{row['item_description'].strip()} | {row['unit'].strip()}"
+#         q_emb = SentenceTransformer(EMBEDDING_MODEL_NAME).encode([query_text], convert_to_numpy=True, normalize_embeddings=True)
+#         sims = cosine_similarity(q_emb,embeddings)[0]
 
-        #Best match that is not the same as the query itself
-        for idx in np.argsort(sims)[::-1]:
-            candidate = df.iloc[idx]
-            if candidate['item_description'] != row['item_description']:
-                suggestions.append(candidate['item_description'])
-                suggested_units.append([candidate['unit']])
-                break
-        else:
-            suggestions.append("")
-            suggested_units.append("")
+#         #Best match that is not the same as the query itself
+#         for idx in np.argsort(sims)[::-1]:
+#             candidate = df.iloc[idx]
+#             if candidate['item_description'] != row['item_description']:
+#                 suggestions.append(candidate['item_description'])
+#                 suggested_units.append([candidate['unit']])
+#                 break
+#         else:
+#             suggestions.append("")
+#             suggested_units.append("")
 
-    testset = pd.DataFrame({
-        "query_description": sample['item_description'].values,
-        "query_unit": sample['unit'].values,
-        "correct_match": "",
-        "pre_suggested": suggestions,
-        "suggested_unit": suggested_units,
-        "source_file": sample.get("source_file", pd.Series("")).values
-    })  
+#     testset = pd.DataFrame({
+#         "query_description": sample['item_description'].values,
+#         "query_unit": sample['unit'].values,
+#         "correct_match": "",
+#         "pre_suggested": suggestions,
+#         "suggested_unit": suggested_units,
+#         "source_file": sample.get("source_file", pd.Series("")).values
+#     })  
 
-    output_path = Path(output_path)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    testset.to_csv(output_path, index=False, encoding='utf-8')
+#     output_path = Path(output_path)
+#     output_path.parent.mkdir(parents=True, exist_ok=True)
+#     testset.to_csv(output_path, index=False, encoding='utf-8')
 
-    print(f"\n✓ Teszthalmaz mentve: {output_path}")
-    print(f"  {len(testset)} sor — töltsd ki a 'correct_match' oszlopot:")
-    print("    1     = pre_suggested helyes egyezés")
-    print("    0     = rossz egyezés")
-    print("    0.5   = részleges egyezés")
-    print("    üres  = kihagyandó sor")
+#     print(f"\n✓ Testset saved: {output_path}")
+#     print(f"  {len(testset)} rows — fill the 'correct_match' column:")
+#     print("    1     = pre_suggested correct match")
+#     print("    0     = wrong match")
+#     print("    0.5   = partial match")
+#     print("    empty = skip row")
  
-    return testset  
+#     return testset  
 
-def _similarity_score(correct: str, candidate: str, threshold: float = 0.8) -> float:
+def _prefix(toke: str, ratio: float = 0.7) -> str:
+
+    core = math.ceil(len(toke) * ratio)
+    return toke[:max(core, 1)]
+
+def _similarity_score(correct: str, candidate: str, threshold: float = 0.6, prefix_ratio: float = 0.7) -> float:
     """
     Overlap based similarity score between two strings.
     Returns 1.0 if the overlap is above the threshold, 0.0 otherwise
     """
-    correct_tokens   = set(correct.lower().split())
-    candidate_tokens = set(candidate.lower().split())
+    correct_tokens   = set(_prefix(t, prefix_ratio)for t in correct.lower().split())
+    candidate_tokens = set(_prefix(t, prefix_ratio) for t in candidate.lower().split())
     if not correct_tokens or not candidate_tokens:
         return 0.0
     overlap = len(correct_tokens & candidate_tokens)
@@ -311,44 +312,37 @@ def run_full_benchmark(testset_path: Path, output_path: Path = Path("data/benchm
 def create_test_set(
     corpus_path: Path = TRAINING_DATA_PATH,
     embeddings_path: Path = EMBEDDINGS_PATH,
-    output_path: Path = Path("data/testset.csv"),
+    output_path: Path = Path("data/testset2.csv"),
     n_samples: int = 200,
     seed: int = 42,
 ) -> pd.DataFrame:
     """
-    Generál egy annotálásra kész teszthalmazt a korpuszból — B megoldás.
-
-    Minden query mellé három rendszer tippjét generálja egymás mellett,
-    így az annotáláskor látod az összes rendszer javaslatát, és nem vagy
-    elfogult egyikük felé sem.
-
-    Fontos: a tippek NEM jöhetnek ugyanabból a source_file-ból mint a query
-    — ez megakadályozza hogy a modell saját magát találja meg.
-
-    Output CSV oszlopok:
-      query_description     : keresési szöveg
-      query_unit            : mértékegység
-      query_source          : forrás Excel fájl (tájékoztatásul)
-      bm25_suggested        : BM25 legjobb tippje
-      bm25_unit             : BM25 tipp mértékegysége
-      bi_suggested          : Bi-Encoder legjobb tippje
-      bi_unit               : Bi-Encoder tipp mértékegysége
-      hybrid_suggested      : Hibrid (RRF) legjobb tippje
-      hybrid_unit           : Hibrid tipp mértékegysége
-      correct_match         : ← KÉZZEL KITÖLTENDŐ
-                                  bm25 / bi / hybrid  = melyik rendszer tippje helyes
-                                  none                = egyik sem helyes
-                                  <szöveg>            = saját helyes leírás beírva
+    Generate a test set for manual annotation.
+    
+    Suggestsions cant have the same source_file as the query, to avoid trivial matches.
+    Output CSV columns:
+    
+      query_description     : queried item description
+      query_unit            : unit of measurement
+      query_source          : source Excel file (for informational purposes)
+      bm25_suggested        : BM25 best suggestion
+      bm25_unit             : BM25 suggestion unit of measurement
+      bi_suggested          : Bi-Encoder best suggestion
+      bi_unit               : Bi-Encoder suggestion unit of measurement
+      hybrid_suggested      : Hybrid (RRF) best suggestion
+      hybrid_unit           : Hybrid suggestion unit of measurement
+      correct_match         : ← MANUALLY FILLED
+                                  
     """
-    print(f"Korpusz betöltése: {corpus_path}")
+    print(f"Loading corpus: {corpus_path}")
     corpus_df  = pd.read_parquet(corpus_path)
     embeddings = np.load(embeddings_path)
-    print(f"Korpusz mérete: {len(corpus_df)} sor")
+    print(f"Corpus size: {len(corpus_df)} rows")
 
     sample = corpus_df.sample(n=min(n_samples, len(corpus_df)), random_state=seed).copy()
 
     # Modellek betöltése
-    print(f"[Bi-Encoder] Modell betöltése: {EMBEDDING_MODEL_NAME}")
+    print(f"[Bi-Encoder] Model: {EMBEDDING_MODEL_NAME}")
     bi_model = SentenceTransformer(EMBEDDING_MODEL_NAME)
 
     corpus_texts = (
@@ -357,10 +351,10 @@ def create_test_set(
         + corpus_df["unit"].astype(str).str.strip()
     ).tolist()
 
-    print("[BM25] Index építés...")
+    print("Building [BM25] Index...")
     tokenized_corpus = [tokenize(t) for t in corpus_texts]
     bm25 = BM25(k1=1.5, b=0.6).fit(tokenized_corpus)
-    print("[BM25] Kész")
+    print("[BM25] Completed")
 
     rows = []
 
@@ -428,12 +422,8 @@ def create_test_set(
     output_path.parent.mkdir(parents=True, exist_ok=True)
     testset.to_csv(output_path, index=False, encoding="utf-8-sig")
 
-    print(f"\n✓ Teszthalmaz mentve: {output_path}")
-    print(f"  {len(testset)} sor — töltsd ki a 'correct_match' oszlopot:")
-    print("    'bm25'    = a BM25 tippje helyes")
-    print("    'bi'      = a Bi-Encoder tippje helyes")
-    print("    'hybrid'  = a Hibrid tippje helyes")
-    print("    'none'    = egyik sem helyes")
-    print("    <szöveg>  = saját helyes leírás (ha egyik sem jó)")
+    print(f"\nTestset saved: {output_path}")
+    print(f"  {len(testset)} rows — fill the 'correct_match' column")    
+    
 
     return testset

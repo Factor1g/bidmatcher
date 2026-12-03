@@ -1,15 +1,4 @@
-"""
-Hibrid retrieval pipeline
-=========================
-Architektúra:
-  1. BM25          → top-N jelölt (pontos token egyezés, DN méretek, márkanevek)
-  2. Bi-Encoder    → top-N jelölt (szemantikai hasonlóság)
-  3. RRF Fusion    → két ranglista összefésülése
-  4. Cross-Encoder → végső re-ranking (opcionális, pontosabb de lassabb)
- 
-Telepítés: csak standard könyvtárak + sentence-transformers
-  pip install sentence-transformers scikit-learn numpy pandas
-"""
+
 from collections import defaultdict
 import math
 import numpy as np

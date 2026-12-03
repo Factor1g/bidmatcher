@@ -16,20 +16,19 @@ def run_matching(
         top_n_candidates: int = 50,
 ) -> pd.DataFrame:
     """
-    Beolvas egy Excel fájlt, minden sorhoz megkeresi a legjobb egyezést
-    a korpuszban, majd visszaírja az eredményt az Excelbe.
+    Reads an Excel file, finds the best match for each row in the corpus, and writes the results back to the Excel file.
  
-    Új oszlopok az outputban:
-      suggested_item          — legjobb találat leírása
-      suggested_unit          — legjobb találat mértékegysége
-      suggested_material_cost — legjobb találat anyagköltsége
-      suggested_labor_cost    — legjobb találat munkadíja
+    New columns in the output:
+      suggested_item          — description of the best match
+      suggested_unit          — unit of the best match
+      suggested_material_cost — material cost of the best match
+      suggested_labor_cost    — labor cost of the best match
       match_score             — cross-encoder score
       bi_score                — bi-encoder score
-      rrf_score               — RRF fúziós score
+      rrf_score               — RRF score
     """
     #Korpusz és index betöltése
-    print("Korpusz betöltése...")
+    print("Loading corpus...")
     corpus_df = pd.read_parquet(TRAINING_DATA_PATH)
     corpus_embeddings = np.load(EMBEDDINGS_PATH)
 
@@ -45,11 +44,11 @@ def run_matching(
     retriever.build_index(corpus_df, corpus_embeddings)
 
     #Input fájl beolvasása
-    print("Input fájl beolvasása...")
+    print("Loading input file...")
     df = parse_excel(file_path=input_path, project_id=0, require_cost = False)
  
     if df.empty:
-        print("Nem található feldolgozható adat az input fájlban.")
+        print("No processable data found in the input file.")
         return pd.DataFrame()
  
     # ── 4. Feldolgozandó sorok szűrése ────────────────────────────────────────
@@ -66,7 +65,7 @@ def run_matching(
     ].index
  
     total = len(processable)
-    print(f"Feldolgozandó sorok: {total}")
+    print(f"Processable rows: {total}")
  
     # ── 5. Keresés és visszaírás ──────────────────────────────────────────────
     for n, i in enumerate(processable, 1):
@@ -92,12 +91,12 @@ def run_matching(
                 df.at[i, "suggested_item"] = "UNCERTAIN"
  
         except Exception as e:
-            print(f"  Hiba a {i}. sornál: {e}")
+            print(f"  Error in row {i}: {e}")
  
     # ── 6. Excel mentés ───────────────────────────────────────────────────────
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     df.to_excel(output_path, index=False)
-    print(f"\nKész. Output: {output_path}  ({total} sor feldolgozva)")
+    print(f"\nDone. Output: {output_path}  ({total} rows processed)")
  
     return df
