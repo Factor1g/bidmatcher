@@ -22,6 +22,10 @@ src/bidmatch/
 ├── ml/                  # BM25, hybrid retriever, RRF, matching pipeline
 └── eval/                # benchmark / evaluation
 models/bid_pricing/      # generated embeddings (not tracked)
+data/
+├── input/               # Empty excel inputs
+├── raw/                 # Complete Excels for corpus
+└── training/            # Structured corpus as Parquet
 ```
 
 ## Requirements
