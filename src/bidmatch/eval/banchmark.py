@@ -88,71 +88,6 @@ class HybridFullRetriever:
         result = self._retriever.search(query, unit, top_k=top_k)
         return result if result is not None else pd.DataFrame()
 
-
-# def create_testset(corpus_path: Path = TRAINING_DATA_PATH, embeddings_path: Path = EMBEDDINGS_PATH, output_path: Path = Path("data/testset.csv"), samples: int = 200) -> pd.DataFrame:
-#     """
-#     Generate a test set for manual annotation.
- 
-#     What it does:
-#       - Takes n_samples random rows from the corpus → these will be the queries
-#       - For each query, finds the best match according to the bi-encoder (pre_suggested)
-#       - Leaves the correct_match column empty → this needs to be filled manually
-  
-#     Output CSV:
-#       query_description  : queried item description
-#       query_unit         : queried item unit
-#       correct_match      : ← cell for annotation (1 / 0 / 0.5 / empty)
-#       pre_suggested      : bi-encoder best match
-#       suggested_unit     : suggested unit for the pre_suggested match
-#       source_file        : source file of the query (if available)
-#     """
-#     print(f"Loading corpus from {corpus_path}...")
-#     df = pd.read_parquet(corpus_path)
-#     print(f"Loading embeddings from {embeddings_path}...")
-#     embeddings = np.load(embeddings_path)
-
-#     sample = df.sample(n=min(samples, len(df)), random_state=42).copy()
-
-#     suggestions, suggested_units = [], []
-    
-#     for _, row in sample.iterrows():
-#         query_text = f"{row['item_description'].strip()} | {row['unit'].strip()}"
-#         q_emb = SentenceTransformer(EMBEDDING_MODEL_NAME).encode([query_text], convert_to_numpy=True, normalize_embeddings=True)
-#         sims = cosine_similarity(q_emb,embeddings)[0]
-
-#         #Best match that is not the same as the query itself
-#         for idx in np.argsort(sims)[::-1]:
-#             candidate = df.iloc[idx]
-#             if candidate['item_description'] != row['item_description']:
-#                 suggestions.append(candidate['item_description'])
-#                 suggested_units.append([candidate['unit']])
-#                 break
-#         else:
-#             suggestions.append("")
-#             suggested_units.append("")
-
-#     testset = pd.DataFrame({
-#         "query_description": sample['item_description'].values,
-#         "query_unit": sample['unit'].values,
-#         "correct_match": "",
-#         "pre_suggested": suggestions,
-#         "suggested_unit": suggested_units,
-#         "source_file": sample.get("source_file", pd.Series("")).values
-#     })  
-
-#     output_path = Path(output_path)
-#     output_path.parent.mkdir(parents=True, exist_ok=True)
-#     testset.to_csv(output_path, index=False, encoding='utf-8')
-
-#     print(f"\n✓ Testset saved: {output_path}")
-#     print(f"  {len(testset)} rows — fill the 'correct_match' column:")
-#     print("    1     = pre_suggested correct match")
-#     print("    0     = wrong match")
-#     print("    0.5   = partial match")
-#     print("    empty = skip row")
- 
-#     return testset  
-
 def _prefix(toke: str, ratio: float = 0.7) -> str:
 
     core = math.ceil(len(toke) * ratio)
@@ -210,7 +145,7 @@ def ndcg_at_k(hits: list[float], top_k:int):
     idcg = sum(1 / np.log2(i + 2) for i in range(min(sum(hit > 0 for hit in hits), top_k)))
     return dcg / idcg if idcg > 0 else 0.0
 
-def evaluate(retriver, testset: pd.DataFrame, top_k: int = 5) -> dict:
+def evaluate(retriver, testset: pd.DataFrame, top_k: int = 5, overfetch: int = 50) -> dict:
     """
     Evaluate a retriever on a testset.
     
@@ -222,30 +157,21 @@ def evaluate(retriver, testset: pd.DataFrame, top_k: int = 5) -> dict:
         query = str(row['query_description'].strip().lower())
         unit = str(row['query_unit'].strip().lower())
         correct = str(row['correct_match'].strip().lower())
+        q_src   = str(row.get("query_source", "")).strip()
 
         if not correct or correct in ["nan", "none", ""]:
             continue
 
-        # try:
-        #     match = str(correct)
-
-        #     if match == 0:
-        #         continue 
-
-
-
-        # except ValueError:
-        #     print(f"Warning: Invalid correct_match value '{correct}' for query '{query}'. Skipping.")
-        #     continue
-
-        results = retriver.search(query, unit)
+        results = retriver.search(query, unit, top_k=overfetch)
+        if not results.empty:
+            if q_src and "source_file" in results.columns:
+                results = results[results["source_file"].astype(str).str.strip() != q_src]
+            results = results[results["item_description"].astype(str).str.strip().str.lower()
+                              != query.lower()]
+            results = results.head(top_k)
 
         if results.empty:
-            p1.append(0.0)
-            pk.append(0.0)
-            mrr.append(0.0)
-            ndcg.append(0.0)
-
+            p1.append(0.0); pk.append(0.0); mrr.append(0.0); ndcg.append(0.0)
             continue
 
         hits = _hits(results, correct, top_k)
