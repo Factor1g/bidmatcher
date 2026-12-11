@@ -14,6 +14,7 @@ def run_matching(
         output_path: str,
         top_k: int = 1,
         top_n_candidates: int = 50,
+        use_cross_encoder: bool = True
 ) -> pd.DataFrame:
     """
     Reads an Excel file, finds the best match for each row in the corpus, and writes the results back to the Excel file.
@@ -76,19 +77,20 @@ def run_matching(
         print(f"  [{n}/{total}] {desc[:60]}")
  
         try:
-            results = retriever.search(desc, unit, top_k=top_k)
+            results = retriever.search(desc, unit, top_k=top_k, use_cross_encoder=use_cross_encoder)
  
-            if results is not None and not results.empty:
-                best = results.iloc[0]
-                df.at[i, "suggested_item"]          = best.get("item_description", "")
-                df.at[i, "suggested_unit"]          = best.get("unit", "")
-                df.at[i, "suggested_material_cost"] = best.get("material_cost", np.nan)
-                df.at[i, "suggested_labor_cost"]    = best.get("labor_cost", np.nan)
-                df.at[i, "match_score"]             = round(float(best.get("cross_encoder_score", 0)), 4)
-                df.at[i, "bi_score"]                = round(float(best.get("bi_score", 0)), 4)
-                df.at[i, "rrf_score"]               = round(float(best.get("rrf_score", 0)), 6)
-            else:
-                df.at[i, "suggested_item"] = "UNCERTAIN"
+            if results is None or results.empty:
+                df.at[i, "suggested_item_1"] = "UNCERTAIN"
+                continue
+
+            for rank, (_, hit) in enumerate(results.iterrows(), 1):
+                df.at[i, f"suggested_item_{rank}"]          = hit.get("item_description", "")
+                df.at[i, f"suggested_unit_{rank}"]          = hit.get("unit", "")
+                df.at[i, f"suggested_material_cost_{rank}"] = hit.get("material_cost", np.nan)
+                df.at[i, f"suggested_labor_cost_{rank}"]    = hit.get("labor_cost", np.nan)
+                df.at[i, f"match_score_{rank}"]             = round(float(hit.get("cross_encoder_score", np.nan)), 4)
+                df.at[i, f"bi_score_{rank}"]                = round(float(hit.get("bi_score", 0)), 4)
+                df.at[i, f"rrf_score_{rank}"]               = round(float(hit.get("rrf_score", 0)), 6)
  
         except Exception as e:
             print(f"  Error in row {i}: {e}")
