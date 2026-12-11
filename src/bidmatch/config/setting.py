@@ -2,7 +2,9 @@ from pathlib import Path
 # PROJECT ROOT 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
-# DATA 
+# DATA
+DATA = PROJECT_ROOT / "data"
+DATA_INPUT = PROJECT_ROOT / "data/input"
 DATA_SOURCE = PROJECT_ROOT / "data/raw"
 TRAINING_DATA_PATH = PROJECT_ROOT / "data/training/bid_items.parquet"
 
