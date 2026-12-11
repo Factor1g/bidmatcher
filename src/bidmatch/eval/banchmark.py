@@ -200,7 +200,7 @@ def run_full_benchmark(testset_path: Path, output_path: Path = Path("data/benchm
     print(f"Loading")
     corpus_df = pd.read_parquet(corpus_path)
     embeddings = np.load(embeddings_path)
-    testset = pd.read_csv(testset_path, encoding='cp1250', sep=None, engine='python')
+    testset = _read_testset(testset_path)
 
     testset = testset[
         testset["correct_match"].notna() &
@@ -223,7 +223,7 @@ def run_full_benchmark(testset_path: Path, output_path: Path = Path("data/benchm
     result_df = pd.DataFrame(results).T
  
     print("\n" + "═" * 60)
-    print("BENCHMARK EREDMÉNYEK")
+    print("BENCHMARK RESULTS")
     print("═" * 60)
     print(result_df.to_string())
     print("═" * 60)
@@ -231,7 +231,7 @@ def run_full_benchmark(testset_path: Path, output_path: Path = Path("data/benchm
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     result_df.to_csv(output_path, encoding="utf-8-sig")
-    print(f"\n✓ Eredmények mentve: {output_path}")
+    print(f"\n Results saved to: {output_path}")
  
     return result_df
 
@@ -353,3 +353,11 @@ def create_test_set(
     
 
     return testset
+
+def _read_testset(path):
+    for enc in ("utf-8-sig", "cp1250"):
+        try:
+            return pd.read_csv(path, encoding=enc, sep=None, engine="python")
+        except UnicodeDecodeError:
+            continue
+    raise ValueError(f"A tesztkészlet kódolása nem ismerhető fel: {path}")
