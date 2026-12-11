@@ -238,7 +238,7 @@ def run_full_benchmark(testset_path: Path, output_path: Path = Path("data/benchm
 def create_test_set(
     corpus_path: Path = TRAINING_DATA_PATH,
     embeddings_path: Path = EMBEDDINGS_PATH,
-    output_path: Path = Path("data/testset2.csv"),
+    output_path: Path = Path("data/testset.csv"),
     n_samples: int = 200,
     seed: int = 42,
 ) -> pd.DataFrame:
